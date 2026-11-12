@@ -27,6 +27,7 @@ from .rules import classify_selected_courses, current_semester_window, random_po
 from .scheduler import AutomationRunner
 from .session import call_with_reauth, ensure_bykc_client, close_client
 from .storage import AutoBoyaStore, try_get_keyring_password, try_store_keyring_password
+from .boot_pause import is_paused_for_boot, pause_for_boot
 
 HELP_CONTEXT = {"help_option_names": ["-h", "--help"]}
 
@@ -401,7 +402,11 @@ def run_worker() -> None:
 
 def start_background_worker(store: AutoBoyaStore) -> subprocess.Popen:
     store.init()
+    if is_paused_for_boot(store):
+        raise RuntimeError("本次开机已暂停自动化；下次开机后自动恢复")
     with store.lock(START_LOCK_FILE):
+        if is_paused_for_boot(store):
+            raise RuntimeError("本次开机已暂停自动化；下次开机后自动恢复")
         with store.lock(RUN_LOCK_FILE):
             store.path(RUN_PID_FILE).unlink(missing_ok=True)
         process = spawn_background_worker(store)
@@ -447,6 +452,26 @@ def spawn_background_worker(store: AutoBoyaStore) -> subprocess.Popen:
 def stop() -> None:
     AutomationRunner(AutoBoyaStore()).request_stop()
     typer.echo("Stop requested")
+
+
+@app.command("pause-this-boot", help="暂停博雅、普通课和 TD 轮询，直到下次 Windows 开机。")
+def pause_this_boot() -> None:
+    from .status import worker_running
+    from .td import td_running
+
+    store = AutoBoyaStore()
+    try:
+        pause_for_boot(store)
+        AutomationRunner(store).request_stop()
+    except Exception as exc:
+        fail_command(exc)
+    deadline = time.monotonic() + 75
+    while worker_running(store) or td_running(store):
+        if time.monotonic() >= deadline:
+            typer.echo("已请求本次开机暂停，但后台仍在处理当前操作；请稍后查看状态。", err=True)
+            raise typer.Exit(1)
+        time.sleep(0.5)
+    typer.echo("本次开机的博雅、普通课和 TD 后台轮询已停止；下次开机按原设置自动恢复。")
 
 
 @app.command("status", help="只读查看后台状态、最近操作结果和错误。")
