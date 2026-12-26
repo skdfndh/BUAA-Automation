@@ -27,6 +27,11 @@ if ($PSCmdlet.ShouldProcess($TaskName,'Register login task and desktop status sh
     $shortcut.Arguments='/c ""' + (Join-Path $PSScriptRoot 'status.cmd') + '" "' + $homeRoot + '""'
     $shortcut.WorkingDirectory=$projectRoot
     $shortcut.Save()
+    $pauseShortcut=$shell.CreateShortcut((Join-Path $desktop 'BUAA Automation - Pause This Boot.lnk'))
+    $pauseShortcut.TargetPath=Join-Path $PSScriptRoot 'pause-this-boot.cmd'
+    $pauseShortcut.Arguments='"' + $homeRoot + '"'
+    $pauseShortcut.WorkingDirectory=$projectRoot
+    $pauseShortcut.Save()
     if ($StartNow) { Start-ScheduledTask -TaskName $TaskName }
-    Write-Output 'Login task and status shortcut installed.'
+    Write-Output 'Login task and desktop shortcuts installed.'
 }

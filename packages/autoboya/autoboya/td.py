@@ -16,6 +16,7 @@ from .config import ICLASS_CACHE_FILE, RUN_LOCK_FILE, RUN_PID_FILE, SETTINGS_FIL
 from .logging import mask_username, redact
 from .rules import parse_dt
 from .storage import AutoBoyaStore
+from .boot_pause import is_paused_for_boot
 
 BEIJING_TZ = timezone(timedelta(hours=8))
 
@@ -49,7 +50,7 @@ def redact_td_text(storage, value, users=None):
 
 
 def ensure_td_worker(store: AutoBoyaStore) -> None:
-    if store.load_json(SETTINGS_FILE, {}).get("td_enabled") is not True or td_running(store):
+    if is_paused_for_boot(store) or store.load_json(SETTINGS_FILE, {}).get("td_enabled") is not True or td_running(store):
         return
     # 启动锁避免多个管理入口同时派生子进程；运行锁由子进程持有。
     with store.lock("run/td-start.lock"):
@@ -229,7 +230,8 @@ def run_td_worker(store):
         logger = setup_logging(storage, stream=False)
         previous = None
         try:
-            while not store.path(STOP_FILE).exists() and store.load_json(SETTINGS_FILE, {}).get("td_enabled") is True:
+            while (not store.path(STOP_FILE).exists() and not is_paused_for_boot(store)
+                   and store.load_json(SETTINGS_FILE, {}).get("td_enabled") is True):
                 try:
                     state, message = td_tick(store, storage)
                 except Exception as exc:
@@ -241,7 +243,8 @@ def run_td_worker(store):
                     logger.log(logging.ERROR if state in {"error", "blocked"} else logging.INFO, "%s: %s", state, redact(message))
                     previous = (state, message)
                 for _ in range(15):
-                    if store.path(STOP_FILE).exists() or store.load_json(SETTINGS_FILE, {}).get("td_enabled") is not True:
+                    if (store.path(STOP_FILE).exists() or is_paused_for_boot(store)
+                            or store.load_json(SETTINGS_FILE, {}).get("td_enabled") is not True):
                         return
                     time.sleep(1)
         finally:

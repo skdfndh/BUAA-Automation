@@ -14,6 +14,7 @@ from .config import ACTION_JOURNAL_FILE, COURSE_CACHE_FILE, ICLASS_CACHE_FILE, L
 from .logging import mask_username, redact
 from .rules import auto_select_categories
 from .storage import AutoBoyaStore
+from .boot_pause import is_paused_for_boot
 
 LOG_LIMIT = 2 * 1024 * 1024
 LOG_PATTERN = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+\s+(\w+)\s+(.*)$")
@@ -86,6 +87,7 @@ def collect_status(store: AutoBoyaStore, now: datetime | None = None) -> dict:
               "outcomes": [], "errors": [], "issues": [], "course_names": {}, "class_course_names": {},
               "class_signin_enabled": False, "class_heartbeat": "暂无", "class_checks": None, "class_courses": [],
               "course_cache_updated": "暂无", "course_count": 0}
+    report["paused_this_boot"] = is_paused_for_boot(store)
     try:
         report["running"] = worker_running(store)
         if store.path(RUN_PID_FILE).exists():
@@ -164,14 +166,14 @@ def collect_status(store: AutoBoyaStore, now: datetime | None = None) -> dict:
             report["issues"].append(f"读取 {relative} 失败：{redact(exc)}")
     report["outcomes"] = sorted(report["outcomes"], reverse=True)[:10]
     report["errors"] = list(reversed(report["errors"][-8:]))
-    if report["heartbeat"] != "暂无" and report["running"]:
+    if report["heartbeat"] != "暂无" and report["running"] and not report["paused_this_boot"]:
         try:
             heartbeat = datetime.strptime(report["heartbeat"], "%Y-%m-%d %H:%M:%S")
             if (now - heartbeat).total_seconds() > 300:
                 report["issues"].append("后台仍占有运行锁，但超过 5 分钟没有新心跳，请检查最近错误。")
         except ValueError:
             report["issues"].append("最近心跳的时间格式不正确，无法判断是否及时。")
-    if report["class_signin_enabled"] and report["running"] and report["class_heartbeat"] != "暂无":
+    if report["class_signin_enabled"] and report["running"] and not report["paused_this_boot"] and report["class_heartbeat"] != "暂无":
         try:
             if (now - datetime.strptime(report["class_heartbeat"], "%Y-%m-%d %H:%M:%S")).total_seconds() > 300:
                 report["issues"].append("普通课程签到超过 5 分钟没有成功扫描，请检查最近错误。")
@@ -202,6 +204,8 @@ def show_status(store: AutoBoyaStore, console: Console, now: datetime | None = N
     console.print("AutoBoya 后台状态", style="bold cyan")
     console.print(f"查看时间：{report['now']:%Y-%m-%d %H:%M:%S}")
     console.print(f"后台：{state}    PID：{report['pid']}", markup=False)
+    if report["paused_this_boot"]:
+        console.print("本次开机已暂停全部后台轮询；下次开机按原设置恢复。")
     console.print(f"开机自动启动任务：{task_state()}", markup=False)
     console.print(f"博雅课程列表：{report['course_count']} 门    最近完整更新：{report['course_cache_updated']}")
     console.print(f"最近心跳：{report['heartbeat']}")
