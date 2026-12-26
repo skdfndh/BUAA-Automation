@@ -15,6 +15,7 @@ RUN_PID_FILE = "run/autoboya.pid"
 RUN_LOCK_FILE = "run/autoboya.lock"
 START_LOCK_FILE = "run/start.lock"
 STOP_FILE = "run/stop.request"
+PAUSE_BOOT_FILE = "run/pause_this_boot.json"
 LOG_FILE = "logs/autoboya.log"
 SESSION_DIR = "sessions"
 

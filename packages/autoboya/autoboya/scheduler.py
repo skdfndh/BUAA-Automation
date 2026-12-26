@@ -19,6 +19,7 @@ from .session import ensure_bykc_client, force_login_bykc_client, close_client
 from .storage import AutoBoyaStore
 from .filters import load_auto_select_filters
 from .login_reminder import LoginReminder, session_version
+from .boot_pause import is_paused_for_boot
 
 logger = logging.getLogger(__name__)
 SELECT_FAILURE_LIMIT = 3
@@ -63,7 +64,11 @@ class AutomationRunner:
 
     def run_forever(self) -> None:
         self.store.init()
+        if is_paused_for_boot(self.store):
+            return
         with self.store.lock(RUN_LOCK_FILE):
+            if is_paused_for_boot(self.store):
+                return
             if os.name == "nt":
                 self._reminder = LoginReminder(self.store)
             try:
@@ -78,7 +83,7 @@ class AutomationRunner:
         self.store.path(RUN_PID_FILE).write_text(str(os.getpid()), encoding="utf-8")
         last_refresh = float("-inf")
         try:
-            while not stop.exists():
+            while not stop.exists() and not is_paused_for_boot(self.store):
                 decisions: list[AutomationDecision] = []
                 try:
                     decisions = self.scan_once()
@@ -170,6 +175,8 @@ class AutomationRunner:
 
     def run_once(self) -> list[ActionResult]:
         self.store.init()
+        if is_paused_for_boot(self.store):
+            raise RuntimeError("本次开机已暂停自动化；下次开机后自动恢复")
         with self.store.lock(RUN_LOCK_FILE):
             try:
                 self.refresh_once()
@@ -206,11 +213,15 @@ class AutomationRunner:
         return courses
 
     def run_class_signins_once(self) -> list[ActionResult]:
+        if self.store.path(STOP_FILE).exists() or is_paused_for_boot(self.store):
+            return []
         settings = self.store.load_json(SETTINGS_FILE, {})
         if settings.get("class_signin_enabled") is not True:
             return []
         results = []
         for user in self.store.user_records():
+            if self.store.path(STOP_FILE).exists() or is_paused_for_boot(self.store):
+                break
             if not user.enabled:
                 continue
             try:
@@ -229,6 +240,8 @@ class AutomationRunner:
                   courses=len(courses), auto_class_check=len(pending))
         results = []
         for course in pending:
+            if self.store.path(STOP_FILE).exists() or is_paused_for_boot(self.store):
+                break
             key = journal_key(username, "class_sign", course.id, now)
             # 同一轮列表可能重复包含一个排课，成功后仍需再检查动作记录。
             if journal.get(key):
@@ -284,9 +297,13 @@ class AutomationRunner:
         users = [user for user in self.store.user_records() if user.enabled]
         active = {user.username for user in users}
         for decision in decisions:
+            if self.store.path(STOP_FILE).exists() or is_paused_for_boot(self.store):
+                break
             if decision.action == "select":
                 course = courses_by_id.get(decision.course_id)
                 for user in users:
+                    if self.store.path(STOP_FILE).exists() or is_paused_for_boot(self.store):
+                        break
                     # 窗口保存后立即读取新限制，避免执行上一轮已生成的选课动作。
                     categories, keywords = load_auto_select_filters(self.store)
                     if (course is None or course.category not in categories or course.category == "其他方面"

@@ -97,6 +97,8 @@ powershell -NoProfile -File .\scripts\install-autostart.ps1
 
 安装脚本仅注册当前用户登录后的任务，不代替账号或 TD 配置。默认不立即触发；需要立即启动时使用 `-StartNow`。已有同名任务会通过 PowerShell 的确认机制提示，先检查预览。关闭状态窗口不影响后台。
 
+桌面上的 `BUAA Automation - Pause This Boot` 双击后会请求停止博雅、普通课和 TD 的后台轮询，并阻止本次开机内再次启动；下次 Windows 开机按原设置恢复。按钮不会修改账号、类别或 TD 启用状态。窗口会等待后台退出并显示结果；若正在处理请求而未能及时退出，会明确提示继续核对状态。
+
 ## 故障提醒与运行边界
 
 `td-alerts` 是检查及去重入口，会输出新的异常 JSON；它自身不弹窗或发消息。要收到提醒，需要另外配置 [定时检查](docs/MONITORING.md)。仓库不包含任何个人 Codex 任务 ID、账号连接或定时任务文件。
