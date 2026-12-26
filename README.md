@@ -4,6 +4,10 @@
 
 这是对原项目的整合与可靠性修复，来源见 [第三方说明](THIRD_PARTY_NOTICES.md)。**TD 基础代码来自 [DeNeRATe-cool/AutoTD](https://github.com/DeNeRATe-cool/AutoTD) 的 PyPI 分发包 `autotd-buaa 0.1.15`。上游未查到明确许可证；本仓库保留其原始来源和权利说明，不将 AutoTD 原始代码标为 MIT。**
 
+[运行监控](docs/MONITORING.md) · [验证说明](docs/VALIDATION.md) · [版本变更](CHANGELOG.md)
+
+开始前先核对学校规定与账号授权，按需启用各类任务。后台正在运行仅说明调度进程存活，具体任务结果以服务端记录为准。
+
 ## 能力与启用条件
 
 - 博雅：只自动选择勾选类别，继续检查自主签到、选课时间、容量、校区及已选记录。可按课程名称关键词排除系列课程；启用 `auto_select_requirements_only` 后，按学校类别要求、已通过、未通过和待完成门数限制新选课，并保留尚未获确认的选课名额。未配置或全不选会暂停新选课；已选课程的签到签退继续处理。
